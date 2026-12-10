@@ -1,0 +1,11 @@
+MP3 Gain & Convert
+
+ffmpeg IS NOT INCLUDED (it is used to convert files).
+
+Download ffmpeg for Windows from https://ffmpeg.org/download.html
+and put ffmpeg.exe directly in the program folder (next to
+MP3GainConvert.exe), or in its ffmpeg\bin folder: it is then found
+automatically, with no need to choose it with the "ffmpeg..." button.
+
+Updates: when it starts, the program checks for a new version and
+asks if you want to update (ffmpeg and your settings are kept).

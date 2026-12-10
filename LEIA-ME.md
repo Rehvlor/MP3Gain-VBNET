@@ -9,16 +9,27 @@ então o código foi convertido manualmente, procedimento por procedimento.
 
 ## Instalação (usuário)
 
-1. Baixe o `MP3GainConvert-x.y.z.zip` da página de **Releases** e descompacte numa pasta.
-   Precisa do **.NET 10 Desktop Runtime** (https://dotnet.microsoft.com/download/dotnet/10.0).
+1. Baixe o **`MP3GainConvert-Setup-x.y.z.exe`** (instalador assinado) em
+   https://github.com/Rehvlor/MP3GainConvert-releases/releases e rode-o. Por padrão ele instala só para o usuário
+   (sem pedir administrador); na primeira tela dá para instalar para todos. Precisa do **.NET 10 Desktop Runtime**
+   (o instalador avisa e abre a página de download se faltar).
 2. **O ffmpeg não vem junto** (é usado para converter): baixe-o (https://ffmpeg.org/download.html, versões para Windows)
    e coloque o `ffmpeg.exe` **direto na pasta do programa** (ao lado do `MP3GainConvert.exe`) ou em `ffmpeg\bin\` dentro dela.
-   Assim ele é encontrado automaticamente, sem precisar apontar pelo botão "ffmpeg...".
-3. Rode o `MP3GainConvert.exe`.
+   Assim ele é encontrado automaticamente, sem precisar apontar pelo botão "ffmpeg...". O desinstalador não apaga o ffmpeg.
 
-**Atualizações:** ao abrir, o programa verifica se há uma versão nova nas Releases do GitHub e pergunta se quer atualizar;
-"Sim" baixa, instala (o ffmpeg e as configurações são mantidos) e abre o programa de novo. Também em
-*Ajuda → Verificar atualizações...*. Numa pasta protegida (Arquivos de Programas) o Windows pede permissão de administrador.
+**Atualizações:** ao abrir, o programa verifica se há uma versão nova nas releases públicas e pergunta se quer atualizar;
+"Sim" baixa o instalador, **confere a assinatura digital** (assinatura inválida: não instala; sem assinatura: pergunta),
+instala em silêncio por cima da pasta atual (o ffmpeg e as configurações são mantidos) e abre o programa de novo.
+Também em *Ajuda → Verificar atualizações...*.
+
+## Gerar uma versão (release)
+
+`.\build-release.ps1` publica o programa e gera `dist\MP3GainConvert-Setup-<versão>.exe` com o Inno Setup 6
+(`installer\MP3GainConvert.iss`; a versão vem do `MP3Gain.vbproj`). Para **assinar**, configure antes o certificado de
+assinatura de código: `$env:MP3GAIN_SIGN_THUMBPRINT` (certificado no repositório do Windows) ou `$env:MP3GAIN_SIGN_PFX`
+e `$env:MP3GAIN_SIGN_PFX_PASSWORD`; o `MP3GainConvert.exe`, a DLL, o instalador e o desinstalador são assinados
+(SHA-256, carimbo de tempo) e as assinaturas são conferidas. Publique o instalador numa release `vX.Y.Z` do repositório
+público **Rehvlor/MP3GainConvert-releases** (é dele que o atualizador lê).
 
 ## Como abrir e rodar (desenvolvimento)
 

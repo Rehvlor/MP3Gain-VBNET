@@ -1,11 +1,11 @@
 '
 '  frmMain.Update.vb - checks GitHub for a new release, downloads and installs it
 '
-'  At start-up (and with Help -> Check for updates...) the latest release of the
-'  GitHub repository is read. When it is newer than this program, the user is asked;
-'  "Yes" downloads the .zip of the release, unpacks it in the temporary folder and
-'  starts a small PowerShell script that waits for the program to close, copies the
-'  new files over the program folder (the ffmpeg folder and the settings are kept),
+'  At start-up (and with Help -> Check for updates...) the latest release of the public
+'  GitHub repository of the releases is read. When it is newer than this program, the
+'  user is asked; "Yes" downloads the installer of the release (MP3GainConvert-Setup-x.y.z.exe),
+'  checks its digital signature, and runs it silently over the program folder: the setup
+'  closes the program, installs the new files (the ffmpeg folder and the settings are kept)
 '  and starts the program again.
 '
 Option Explicit On
@@ -14,7 +14,6 @@ Imports System
 Imports System.Collections.Generic
 Imports System.Diagnostics
 Imports System.IO
-Imports System.IO.Compression
 Imports System.Net.Http
 Imports System.Reflection
 Imports System.Text
@@ -24,19 +23,19 @@ Imports System.Windows.Forms
 
 Partial Class frmMain
 
-    ''' <summary>GitHub repository ("owner/name") whose releases hold the new versions.</summary>
-    Private Const UpdateRepository As String = "Rehvlor/MP3Gain-VBNET"
+    ''' <summary>Public GitHub repository ("owner/name") whose releases hold the installers of the new versions.</summary>
+    Private Const UpdateRepository As String = "Rehvlor/MP3GainConvert-releases"
 
     Private WithEvents mnuCheckUpdates As ToolStripMenuItem
     Private blnCheckingUpdate As Boolean
 
-    ''' <summary>A release of the repository: its version and the .zip with the program.</summary>
+    ''' <summary>A release of the repository: its version and its installer.</summary>
     Private NotInheritable Class ReleaseInfo
         Public Version As Version
         Public Tag As String = ""
         Public PageUrl As String = ""
-        Public ZipUrl As String = ""
-        Public ZipName As String = ""
+        Public SetupUrl As String = ""
+        Public SetupName As String = ""
     End Class
 
     ''' <summary>Adds "Check for updates..." to the Help menu (once, at start-up).</summary>
@@ -101,14 +100,14 @@ Partial Class frmMain
                 "A new version of %%program%% is available: %%new%% (you have %%current%%)."),
                 "%%new%%", rel.Version.ToString()), "%%current%%", CurrentVersion().ToString())
             strMsg = Replace(strMsg, "%%program%%", AppTitle)
-            If rel.ZipUrl = "" Then
-                ' no program file in the release: only its page can be opened
+            If rel.SetupUrl = "" Then
+                ' no installer in the release: only its page can be opened
                 strMsg &= vbCrLf & vbCrLf & GetLocalString("frmMain.LCL_UPDATE_OPEN_PAGE", "Open the download page?")
                 If MsgBox(strMsg, MsgBoxStyle.YesNo Or MsgBoxStyle.Information) = MsgBoxResult.Yes Then OpenUrl(rel.PageUrl)
                 Exit Sub
             End If
             strMsg &= vbCrLf & vbCrLf & GetLocalString("frmMain.LCL_UPDATE_ASK",
-                "Update now? The new version is downloaded and installed, and the program starts again.")
+                "Update now? The installer of the new version is downloaded and run, and the program starts again.")
             If MsgBox(strMsg, MsgBoxStyle.YesNo Or MsgBoxStyle.Information) <> MsgBoxResult.Yes Then Exit Sub
 
             Await DownloadAndInstall(rel)
@@ -196,10 +195,10 @@ Partial Class frmMain
                 If root.TryGetProperty("assets", assets) Then
                     For Each a As JsonElement In assets.EnumerateArray()
                         Dim strName As String = a.GetProperty("name").GetString()
-                        If strName.StartsWith("MP3GainConvert", StringComparison.OrdinalIgnoreCase) AndAlso
-                           strName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) Then
-                            rel.ZipName = strName
-                            rel.ZipUrl = a.GetProperty("browser_download_url").GetString()
+                        If strName.StartsWith("MP3GainConvert-Setup", StringComparison.OrdinalIgnoreCase) AndAlso
+                           strName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) Then
+                            rel.SetupName = strName
+                            rel.SetupUrl = a.GetProperty("browser_download_url").GetString()
                             Exit For
                         End If
                     Next
@@ -212,16 +211,17 @@ Partial Class frmMain
         End Try
     End Function
 
-    ''' <summary>Downloads the .zip, unpacks it and starts the installer script; then the program closes.</summary>
+    ''' <summary>Downloads the installer, checks its signature and runs it silently; then the program closes.</summary>
     Private Async Function DownloadAndInstall(rel As ReleaseInfo) As Task
         Dim strWork As String = Path.Combine(Path.GetTempPath(), "MP3GainConvert-update-" & Guid.NewGuid().ToString("N").Substring(0, 8))
-        Dim strZip As String = Path.Combine(strWork, rel.ZipName)
-        Dim strFiles As String = Path.Combine(strWork, "files")
+        Dim strSetup As String = Path.Combine(strWork, Path.GetFileName(rel.SetupName))
 
         SetStatus(GetLocalString("frmMain.LCL_UPDATE_DOWNLOADING", "Downloading the update..."))
         Me.Cursor = Cursors.WaitCursor
         Dim strError As String = Nothing
+        Dim sig As SignatureCheck = SignatureCheck.NotSigned
         Try
+            ' (no exception leaves the pool thread: it would stop the debugger)
             strError = Await Task.Run(
                 Function() As String
                     Try
@@ -229,13 +229,13 @@ Partial Class frmMain
                         Using http As HttpClient = NewGitHubClient()
                             http.DefaultRequestHeaders.Accept.Clear()
                             http.DefaultRequestHeaders.Accept.ParseAdd("application/octet-stream")
-                            Using s As Stream = http.GetStreamAsync(rel.ZipUrl).GetAwaiter().GetResult()
-                                Using f As New FileStream(strZip, FileMode.Create, FileAccess.Write)
-                                    s.CopyTo(f)
+                            Using st As Stream = http.GetStreamAsync(rel.SetupUrl).GetAwaiter().GetResult()
+                                Using f As New FileStream(strSetup, FileMode.Create, FileAccess.Write)
+                                    st.CopyTo(f)
                                 End Using
                             End Using
                         End Using
-                        ZipFile.ExtractToDirectory(strZip, strFiles, True)
+                        sig = CheckAuthenticode(strSetup)
                         Return Nothing
                     Catch ex As Exception
                         Return ex.Message
@@ -248,80 +248,62 @@ Partial Class frmMain
             SetStatus("")
         End Try
 
-        ' the program files: in the root of the .zip, or in its only folder
-        Dim strSourceDir As String = strFiles
-        If strError Is Nothing Then
-            If Not File.Exists(Path.Combine(strSourceDir, "MP3GainConvert.exe")) Then
-                Dim dirs() As String = Directory.GetDirectories(strFiles)
-                If dirs.Length = 1 AndAlso File.Exists(Path.Combine(dirs(0), "MP3GainConvert.exe")) Then
-                    strSourceDir = dirs(0)
-                Else
-                    strError = GetLocalString("frmMain.LCL_UPDATE_BAD_ZIP", "The downloaded file does not contain the program.")
-                End If
-            End If
-        End If
         If strError IsNot Nothing Then
             MsgBox(GetLocalString("frmMain.LCL_UPDATE_FAILED", "The update could not be installed.") & vbCrLf & vbCrLf & strError,
                    MsgBoxStyle.Exclamation)
-            Try
-                Directory.Delete(strWork, True)
-            Catch
-            End Try
+            DeleteFolderQuietly(strWork)
             Exit Function
         End If
 
-        ' the script that copies the files once this program has closed
-        Dim strAppDir As String = strAppPath.TrimEnd("\"c)
-        Dim strExe As String = Path.Combine(strAppDir, "MP3GainConvert.exe")
-        Dim strScript As String = Path.Combine(strWork, "install.ps1")
-        Dim sb As New StringBuilder()
-        sb.AppendLine("$ErrorActionPreference = 'Stop'")
-        sb.AppendLine("$pidToWait = " & Process.GetCurrentProcess().Id.ToString())
-        sb.AppendLine("$src = " & PsQuote(strSourceDir))
-        sb.AppendLine("$dst = " & PsQuote(strAppDir))
-        sb.AppendLine("$exe = " & PsQuote(strExe))
-        sb.AppendLine("$work = " & PsQuote(strWork))
-        sb.AppendLine("try { Wait-Process -Id $pidToWait -Timeout 120 -ErrorAction SilentlyContinue } catch {}")
-        sb.AppendLine("Start-Sleep -Milliseconds 500")
-        sb.AppendLine("$ok = $false")
-        sb.AppendLine("for ($i = 0; $i -lt 20 -and -not $ok; $i++) {")
-        sb.AppendLine("  try { Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force; $ok = $true }")
-        sb.AppendLine("  catch { Start-Sleep -Milliseconds 500 }")
-        sb.AppendLine("}")
-        sb.AppendLine("if (-not $ok) {")
-        sb.AppendLine("  Add-Type -AssemblyName PresentationFramework")
-        sb.AppendLine("  [System.Windows.MessageBox]::Show(" & PsQuote(GetLocalString("frmMain.LCL_UPDATE_COPY_FAILED",
-                      "The update could not copy the new files to the program folder.")) & ") | Out-Null")
-        sb.AppendLine("}")
-        sb.AppendLine("Start-Process -FilePath $exe")
-        sb.AppendLine("Set-Location $env:TEMP")
-        sb.AppendLine("Start-Sleep -Seconds 2")
-        sb.AppendLine("Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue")
-        File.WriteAllText(strScript, sb.ToString(), New UTF8Encoding(True))
+        ' the digital signature of the installer
+        If sig = SignatureCheck.Invalid Then
+            ' signed, but the file was changed or the certificate is not trusted: never run it
+            MsgBox(GetLocalString("frmMain.LCL_UPDATE_BAD_SIGNATURE",
+                "The digital signature of the downloaded installer is not valid: it was not installed."),
+                MsgBoxStyle.Critical)
+            DeleteFolderQuietly(strWork)
+            Exit Function
+        ElseIf sig = SignatureCheck.NotSigned Then
+            If MsgBox(GetLocalString("frmMain.LCL_UPDATE_NOT_SIGNED",
+                    "The downloaded installer has no digital signature. Install it anyway?"),
+                    MsgBoxStyle.YesNo Or MsgBoxStyle.Exclamation Or MsgBoxStyle.DefaultButton2) <> MsgBoxResult.Yes Then
+                DeleteFolderQuietly(strWork)
+                Exit Function
+            End If
+        End If
 
-        Dim psi As New ProcessStartInfo("powershell.exe",
-            "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & strScript & """")
+        ' silent install over this program's folder (also when it was unpacked from a .zip);
+        ' a folder the user can't write to (Program Files) is an install for all users: administrator rights
+        Dim strAppDir As String = strAppPath.TrimEnd("\"c)
+        Dim blnAdmin As Boolean = Not CanWriteTo(strAppDir)
+        Dim strLang As String = If(intCurLanguage > 0 AndAlso CStr(mnuLanguages(intCurLanguage).Tag).StartsWith("Portugues", StringComparison.OrdinalIgnoreCase), "ptbr", "en")
+        Dim psi As New ProcessStartInfo(strSetup,
+            "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1 /LANG=" & strLang &
+            If(blnAdmin, " /ALLUSERS", " /CURRENTUSER") & " /DIR=" & ChrW(34) & strAppDir & ChrW(34))
         psi.UseShellExecute = True
-        psi.WindowStyle = ProcessWindowStyle.Hidden
-        ' a program folder the user can't write to (Program Files): the copy needs administrator rights
-        If Not CanWriteTo(strAppDir) Then psi.Verb = "runas"
+        If blnAdmin Then psi.Verb = "runas"
         Try
             Process.Start(psi)
         Catch ex As Exception
             ' (e.g. the administrator prompt was refused)
             MsgBox(GetLocalString("frmMain.LCL_UPDATE_FAILED", "The update could not be installed.") & vbCrLf & vbCrLf & ex.Message,
                    MsgBoxStyle.Exclamation)
+            DeleteFolderQuietly(strWork)
             Exit Function
         End Try
 
-        ' close (settings are saved as usual); the script waits for it
+        ' close (settings are saved as usual); the setup installs and starts the program again
+        ' (the installer stays in the temporary folder: Windows cleans it up)
         blnForceClose = True
         Me.Close()
     End Function
 
-    Private Shared Function PsQuote(s As String) As String
-        Return "'" & s.Replace("'", "''") & "'"
-    End Function
+    Private Shared Sub DeleteFolderQuietly(strDir As String)
+        Try
+            If Directory.Exists(strDir) Then Directory.Delete(strDir, True)
+        Catch
+        End Try
+    End Sub
 
     Private Shared Function CanWriteTo(strDir As String) As Boolean
         Try

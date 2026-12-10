@@ -1,0 +1,11 @@
+MP3 Gain & Convert
+
+O ffmpeg NÃO VEM JUNTO (ele é usado para converter).
+
+Baixe o ffmpeg para Windows em https://ffmpeg.org/download.html
+e coloque o ffmpeg.exe direto na pasta do programa (ao lado do
+MP3GainConvert.exe), ou na pasta ffmpeg\bin dela: assim ele é
+encontrado automaticamente, sem precisar apontar pelo botão "ffmpeg...".
+
+Atualizações: ao abrir, o programa verifica se há versão nova e
+pergunta se você quer atualizar (o ffmpeg e as configurações são mantidos).
