@@ -311,7 +311,7 @@ Partial Public Class frmMain
             ' after the tracks of the same video with a lower number
             Dim intAt As Integer = itmVideo.Index + 1
             While intAt < lstvMain.Items.Count
-                Dim other As KeyValuePair(Of Mp3ListItem, Integer)
+                Dim other As KeyValuePair(Of Mp3ListItem, Integer) = Nothing
                 If Not extractedTrackOf.TryGetValue(DirectCast(lstvMain.Items(intAt), Mp3ListItem), other) OrElse
                    other.Key IsNot itmVideo OrElse other.Value > intTrack Then Exit While
                 intAt += 1
