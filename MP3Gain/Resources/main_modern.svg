@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+<defs>
+  <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#4A4F58"/><stop offset=".5" stop-color="#2A2E35"/><stop offset="1" stop-color="#15171B"/>
+  </linearGradient>
+  <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".45" stop-color="#fff" stop-opacity=".06"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/>
+  </linearGradient>
+  <radialGradient id="well" cx=".5" cy=".5" r=".5">
+    <stop offset=".75" stop-color="#0E1013"/><stop offset="1" stop-color="#1F2228"/>
+  </radialGradient>
+  <linearGradient id="tick" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D5DAE2"/>
+  </linearGradient>
+  <linearGradient id="knobSide" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#E9ECF0"/><stop offset=".5" stop-color="#9AA1AB"/><stop offset="1" stop-color="#4E545D"/>
+  </linearGradient>
+  <radialGradient id="knobTop" cx=".38" cy=".3" r=".85">
+    <stop offset="0" stop-color="#F4F6F8"/><stop offset=".45" stop-color="#B9BFC7"/><stop offset="1" stop-color="#7B828C"/>
+  </radialGradient>
+  <radialGradient id="sheen" cx=".35" cy=".22" r=".5">
+    <stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="red" x1="0" y1="1" x2="1" y2="0">
+    <stop offset="0" stop-color="#FF5A4E"/><stop offset="1" stop-color="#E0182D"/>
+  </linearGradient>
+  <filter id="outer" x="-20%" y="-20%" width="140%" height="140%">
+    <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000" flood-opacity=".35"/>
+  </filter>
+  <filter id="knobsh" x="-30%" y="-30%" width="160%" height="160%">
+    <feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#000" flood-opacity=".6"/>
+  </filter>
+  <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+    <feGaussianBlur stdDeviation="3.5"/>
+  </filter>
+</defs>
+<circle cx="128" cy="128" r="118" fill="url(#ring)" filter="url(#outer)"/>
+<circle cx="128" cy="128" r="117" fill="none" stroke="url(#rim)" stroke-width="2"/>
+<circle cx="128" cy="128" r="88" fill="url(#well)"/>
+<polygon points="62.24,193.76 55.49,215.97 40.03,200.51" fill="url(#tick)" stroke="url(#tick)" stroke-width="3" stroke-linejoin="round"/><polygon points="35.00,128.00 14.52,138.93 14.52,117.07" fill="url(#tick)" stroke="url(#tick)" stroke-width="3" stroke-linejoin="round"/><polygon points="62.24,62.24 40.03,55.49 55.49,40.03" fill="url(#tick)" stroke="url(#tick)" stroke-width="3" stroke-linejoin="round"/><polygon points="128.00,35.00 117.07,14.52 138.93,14.52" fill="url(#tick)" stroke="url(#tick)" stroke-width="3" stroke-linejoin="round"/><polygon points="193.76,62.24 200.51,40.03 215.97,55.49" fill="url(#tick)" stroke="url(#tick)" stroke-width="3" stroke-linejoin="round"/><polygon points="221.00,128.00 241.48,117.07 241.48,138.93" fill="url(#tick)" stroke="url(#tick)" stroke-width="3" stroke-linejoin="round"/><polygon points="193.76,193.76 215.97,200.51 200.51,215.97" fill="url(#tick)" stroke="url(#tick)" stroke-width="3" stroke-linejoin="round"/>
+<g filter="url(#knobsh)">
+  <circle cx="128" cy="130" r="70" fill="url(#knobSide)"/>
+</g>
+<circle cx="128" cy="126" r="63" fill="url(#knobTop)"/>
+<circle cx="128" cy="126" r="63" fill="url(#sheen)"/>
+<circle cx="128" cy="126" r="62.5" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.2"/>
+<g transform="translate(0,-2)">
+  <line x1="137.90" y1="118.10" x2="164.77" y2="91.23" stroke="#FF3B30" stroke-width="12" stroke-linecap="round" opacity=".55" filter="url(#glow)"/>
+  <line x1="137.90" y1="119.60" x2="164.77" y2="92.73" stroke="#5A0A12" stroke-opacity=".45" stroke-width="10" stroke-linecap="round"/>
+  <line x1="137.90" y1="118.10" x2="164.77" y2="91.23" stroke="url(#red)" stroke-width="9" stroke-linecap="round"/>
+</g>
+</svg>

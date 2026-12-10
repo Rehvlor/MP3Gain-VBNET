@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Visual Studio 2026 ships .NET 10. Use net8.0-windows / net9.0-windows if you prefer. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>MP3Gain</RootNamespace>
+    <AssemblyName>MP3GainConvert</AssemblyName>
+    <StartupObject>MP3Gain.Program</StartupObject>
+    <!-- default form instances (frmMain.xxx from other forms), as in VB6 -->
+    <MyType>WindowsFormsWithCustomSubMain</MyType>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>Off</OptionStrict>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionInfer>On</OptionInfer>
+    <ApplicationIcon>Resources\main.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <!-- original VB6 project was 1.3.4 (MajorVer=1, MinorVer=3, RevisionVer=4) -->
+    <Version>2.1.0</Version>
+    <AssemblyVersion>2.1.0.0</AssemblyVersion>
+    <FileVersion>2.1.0.0</FileVersion>
+    <Company>Snelg Enterprises</Company>
+    <Product>MP3 Gain &amp; Convert</Product>
+    <Description>MP3 Gain &amp; Convert</Description>
+    <Copyright>Copyright © 2001-2004 Glen Sawyer</Copyright>
+    <Title>MP3 Gain &amp; Convert</Title>
+    <AssemblyTitle>MP3 Gain &amp; Convert</AssemblyTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- tool bar pictures, icon and donate button taken from the VB6 .frx/.RES files -->
+    <EmbeddedResource Include="Resources\*.gif" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\main.ico" LogicalName="main.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- mp3gain.exe (and the optional *.mp3gain.ini language files and MP3Gain.chm help file)
+         must be next to MP3GainConvert.exe. Put them in the "BackEnd" folder and they are copied
+         to the output folder automatically. -->
+    <None Update="BackEnd\**\*" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Vortice.Direct2D1" Version="3.8.3" />
+  </ItemGroup>
+
+</Project>

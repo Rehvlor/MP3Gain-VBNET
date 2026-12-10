@@ -1,0 +1,5 @@
+Coloque nesta pasta o mp3gain.exe (back end de linha de comando do MP3Gain).
+Opcional: arquivos de idioma *.mp3gain.ini e o arquivo de ajuda MP3Gain.chm.
+
+Tudo o que estiver aqui é copiado automaticamente para a pasta de saída
+(bin\Debug\net10.0-windows ou bin\Release\...), ao lado do MP3GainConvert.exe.
