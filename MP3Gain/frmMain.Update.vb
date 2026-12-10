@@ -2,7 +2,7 @@
 '  frmMain.Update.vb - checks GitHub for a new release, downloads and installs it
 '
 '  At start-up (and with Help -> Check for updates...) the latest release of the public
-'  GitHub repository of the releases is read. When it is newer than this program, the
+'  GitHub repository is read. When it is newer than this program, the
 '  user is asked; "Yes" downloads the installer of the release (MP3GainConvert-Setup-x.y.z.exe),
 '  checks its digital signature, and runs it silently over the program folder: the setup
 '  closes the program, installs the new files (the ffmpeg folder and the settings are kept)
@@ -23,8 +23,8 @@ Imports System.Windows.Forms
 
 Partial Class frmMain
 
-    ''' <summary>Public GitHub repository ("owner/name") whose releases hold the installers of the new versions.</summary>
-    Private Const UpdateRepository As String = "Rehvlor/MP3GainConvert-releases"
+    ''' <summary>Public GitHub repository ("owner/name") whose releases (built and signed by GitHub Actions) hold the installers.</summary>
+    Private Const UpdateRepository As String = "Rehvlor/MP3Gain-VBNET"
 
     Private WithEvents mnuCheckUpdates As ToolStripMenuItem
     Private blnCheckingUpdate As Boolean

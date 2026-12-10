@@ -10,7 +10,7 @@ então o código foi convertido manualmente, procedimento por procedimento.
 ## Instalação (usuário)
 
 1. Baixe o **`MP3GainConvert-Setup-x.y.z.exe`** (instalador assinado) em
-   https://github.com/Rehvlor/MP3GainConvert-releases/releases e rode-o. Por padrão ele instala só para o usuário
+   https://github.com/Rehvlor/MP3Gain-VBNET/releases e rode-o. Por padrão ele instala só para o usuário
    (sem pedir administrador); na primeira tela dá para instalar para todos. Precisa do **.NET 10 Desktop Runtime**
    (o instalador avisa e abre a página de download se faltar).
 2. **O ffmpeg não vem junto** (é usado para converter): baixe-o (https://ffmpeg.org/download.html, versões para Windows)
@@ -29,7 +29,7 @@ Também em *Ajuda → Verificar atualizações...*.
 assinatura de código: `$env:MP3GAIN_SIGN_THUMBPRINT` (certificado no repositório do Windows) ou `$env:MP3GAIN_SIGN_PFX`
 e `$env:MP3GAIN_SIGN_PFX_PASSWORD`; o `MP3GainConvert.exe`, a DLL, o instalador e o desinstalador são assinados
 (SHA-256, carimbo de tempo) e as assinaturas são conferidas. Publique o instalador numa release `vX.Y.Z` do repositório
-público **Rehvlor/MP3GainConvert-releases** (é dele que o atualizador lê).
+**Rehvlor/MP3Gain-VBNET** (é dele que o atualizador lê). O jeito normal é pelo GitHub Actions: `git tag vX.Y.Z` + `git push origin vX.Y.Z` compila, assina pela SignPath e publica a release (`.github/workflows/release.yml`).
 
 ## Como abrir e rodar (desenvolvimento)
 

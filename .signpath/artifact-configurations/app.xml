@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "app": the published program (GitHub artifact app-unsigned, a .zip).
+     Signs MP3GainConvert.exe and MP3GainConvert.dll; the other files are passed through unchanged. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="MP3GainConvert.exe">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="MP3GainConvert.dll">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
