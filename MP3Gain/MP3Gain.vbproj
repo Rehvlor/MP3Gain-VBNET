@@ -18,9 +18,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
 
     <!-- original VB6 project was 1.3.4 (MajorVer=1, MinorVer=3, RevisionVer=4) -->
-    <Version>2.1.0</Version>
-    <AssemblyVersion>2.1.0.0</AssemblyVersion>
-    <FileVersion>2.1.0.0</FileVersion>
+    <Version>2.1.1</Version>
+    <AssemblyVersion>2.1.1.0</AssemblyVersion>
+    <FileVersion>2.1.1.0</FileVersion>
     <Company>Snelg Enterprises</Company>
     <Product>MP3 Gain &amp; Convert</Product>
     <Description>MP3 Gain &amp; Convert</Description>

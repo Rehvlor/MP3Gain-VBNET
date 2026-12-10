@@ -70,13 +70,10 @@ Partial Class frmMain
         If blnCheckingUpdate Then Exit Sub
         blnCheckingUpdate = True
         Try
-            Dim rel As ReleaseInfo = Nothing
-            Dim strError As String = Nothing
-            Try
-                rel = Await Task.Run(Function() GetLatestRelease())
-            Catch ex As Exception
-                strError = ex.Message
-            End Try
+            ' (the check never throws: an exception thrown on the pool thread would stop the debugger)
+            Dim intStatus As Integer = 0
+            Dim rel As ReleaseInfo = Await Task.Run(Function() GetLatestRelease(intStatus))
+            Dim strError As String = If(intStatus = 0, Nothing, UpdateErrorText(intStatus))
 
             If rel Is Nothing Then
                 If blnManual Then
@@ -122,6 +119,35 @@ Partial Class frmMain
         End Try
     End Sub
 
+    ''' <summary>Status of the update check when no connection could be made (no network, DNS, time-out, TLS...).</summary>
+    Private Const UpdateNoConnection As Integer = -1
+    ''' <summary>Status of the update check when the answer could not be read.</summary>
+    Private Const UpdateBadAnswer As Integer = -2
+
+    ''' <summary>What a failed update check means, in words the user understands.</summary>
+    Private Function UpdateErrorText(intStatus As Integer) As String
+        Select Case intStatus
+            Case UpdateNoConnection
+                Return GetLocalString("frmMain.LCL_UPDATE_NO_CONNECTION",
+                    "Could not connect to GitHub. Check the internet connection and try again.")
+            Case UpdateBadAnswer
+                Return GetLocalString("frmMain.LCL_UPDATE_BAD_ANSWER", "The answer of GitHub could not be read.")
+            Case 404
+                ' (a private repository answers 404 too, when asked without signing in)
+                Return GetLocalString("frmMain.LCL_UPDATE_NOT_FOUND",
+                    "No published version was found on GitHub (the repository may be private or have no releases yet).")
+            Case 403, 429
+                Return GetLocalString("frmMain.LCL_UPDATE_RATE_LIMIT",
+                    "GitHub is limiting the checks for now. Try again in a while.")
+            Case Is >= 500
+                Return GetLocalString("frmMain.LCL_UPDATE_SERVER_ERROR",
+                    "GitHub is not answering properly right now. Try again later.")
+            Case Else
+                Return Replace(GetLocalString("frmMain.LCL_UPDATE_HTTP_ERROR", "GitHub answered with error %%code%%."),
+                               "%%code%%", intStatus.ToString())
+        End Select
+    End Function
+
     Private Shared Function NewGitHubClient() As HttpClient
         Dim http As New HttpClient()
         http.Timeout = TimeSpan.FromMinutes(10)
@@ -130,41 +156,60 @@ Partial Class frmMain
         Return http
     End Function
 
-    ''' <summary>The latest release (GitHub API), Nothing if there is none or it can't be read.</summary>
-    Private Shared Function GetLatestRelease() As ReleaseInfo
-        Using http As HttpClient = NewGitHubClient()
-            Dim strUrl As String = "https://api.github.com/repos/" & UpdateRepository & "/releases/latest"
-            Using resp As HttpResponseMessage = http.GetAsync(strUrl).GetAwaiter().GetResult()
-                If Not resp.IsSuccessStatusCode Then
-                    Throw New Exception("GitHub: " & CInt(resp.StatusCode).ToString() & " " & resp.ReasonPhrase)
-                End If
-                Dim strJson As String = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-                Using doc As JsonDocument = JsonDocument.Parse(strJson)
-                    Dim root As JsonElement = doc.RootElement
-                    Dim rel As New ReleaseInfo()
-                    rel.Tag = root.GetProperty("tag_name").GetString()
-                    Dim strVer As String = rel.Tag.TrimStart("v"c, "V"c)
-                    Dim v As Version = Nothing
-                    If Not System.Version.TryParse(strVer, v) Then Return Nothing
-                    rel.Version = New Version(v.Major, v.Minor, Math.Max(0, v.Build))
-                    Dim pg As JsonElement
-                    If root.TryGetProperty("html_url", pg) Then rel.PageUrl = pg.GetString()
-                    Dim assets As JsonElement
-                    If root.TryGetProperty("assets", assets) Then
-                        For Each a As JsonElement In assets.EnumerateArray()
-                            Dim strName As String = a.GetProperty("name").GetString()
-                            If strName.StartsWith("MP3GainConvert", StringComparison.OrdinalIgnoreCase) AndAlso
-                               strName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) Then
-                                rel.ZipName = strName
-                                rel.ZipUrl = a.GetProperty("browser_download_url").GetString()
-                                Exit For
-                            End If
-                        Next
+    ''' <summary>
+    ''' The latest release (GitHub API), Nothing if there is none or it can't be read; then
+    ''' <paramref name="intStatus"/> tells why (HTTP status, UpdateNoConnection, UpdateBadAnswer).
+    ''' </summary>
+    Private Shared Function GetLatestRelease(ByRef intStatus As Integer) As ReleaseInfo
+        intStatus = 0
+        Dim strJson As String
+        Try
+            Using http As HttpClient = NewGitHubClient()
+                Dim strUrl As String = "https://api.github.com/repos/" & UpdateRepository & "/releases/latest"
+                Using resp As HttpResponseMessage = http.GetAsync(strUrl).GetAwaiter().GetResult()
+                    If Not resp.IsSuccessStatusCode Then
+                        intStatus = CInt(resp.StatusCode)
+                        Return Nothing
                     End If
-                    Return rel
+                    strJson = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
                 End Using
             End Using
-        End Using
+        Catch
+            intStatus = UpdateNoConnection
+            Return Nothing
+        End Try
+        Try
+            Using doc As JsonDocument = JsonDocument.Parse(strJson)
+                Dim root As JsonElement = doc.RootElement
+                Dim rel As New ReleaseInfo()
+                rel.Tag = root.GetProperty("tag_name").GetString()
+                Dim strVer As String = rel.Tag.TrimStart("v"c, "V"c)
+                Dim v As Version = Nothing
+                If Not System.Version.TryParse(strVer, v) Then
+                    intStatus = UpdateBadAnswer
+                    Return Nothing
+                End If
+                rel.Version = New Version(v.Major, v.Minor, Math.Max(0, v.Build))
+                Dim pg As JsonElement
+                If root.TryGetProperty("html_url", pg) Then rel.PageUrl = pg.GetString()
+                Dim assets As JsonElement
+                If root.TryGetProperty("assets", assets) Then
+                    For Each a As JsonElement In assets.EnumerateArray()
+                        Dim strName As String = a.GetProperty("name").GetString()
+                        If strName.StartsWith("MP3GainConvert", StringComparison.OrdinalIgnoreCase) AndAlso
+                           strName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) Then
+                            rel.ZipName = strName
+                            rel.ZipUrl = a.GetProperty("browser_download_url").GetString()
+                            Exit For
+                        End If
+                    Next
+                End If
+                Return rel
+            End Using
+        Catch
+            intStatus = UpdateBadAnswer
+            Return Nothing
+        End Try
     End Function
 
     ''' <summary>Downloads the .zip, unpacks it and starts the installer script; then the program closes.</summary>
@@ -177,20 +222,25 @@ Partial Class frmMain
         Me.Cursor = Cursors.WaitCursor
         Dim strError As String = Nothing
         Try
-            Await Task.Run(
-                Sub()
-                    Directory.CreateDirectory(strWork)
-                    Using http As HttpClient = NewGitHubClient()
-                        http.DefaultRequestHeaders.Accept.Clear()
-                        http.DefaultRequestHeaders.Accept.ParseAdd("application/octet-stream")
-                        Using s As Stream = http.GetStreamAsync(rel.ZipUrl).GetAwaiter().GetResult()
-                            Using f As New FileStream(strZip, FileMode.Create, FileAccess.Write)
-                                s.CopyTo(f)
+            strError = Await Task.Run(
+                Function() As String
+                    Try
+                        Directory.CreateDirectory(strWork)
+                        Using http As HttpClient = NewGitHubClient()
+                            http.DefaultRequestHeaders.Accept.Clear()
+                            http.DefaultRequestHeaders.Accept.ParseAdd("application/octet-stream")
+                            Using s As Stream = http.GetStreamAsync(rel.ZipUrl).GetAwaiter().GetResult()
+                                Using f As New FileStream(strZip, FileMode.Create, FileAccess.Write)
+                                    s.CopyTo(f)
+                                End Using
                             End Using
                         End Using
-                    End Using
-                    ZipFile.ExtractToDirectory(strZip, strFiles, True)
-                End Sub)
+                        ZipFile.ExtractToDirectory(strZip, strFiles, True)
+                        Return Nothing
+                    Catch ex As Exception
+                        Return ex.Message
+                    End Try
+                End Function)
         Catch ex As Exception
             strError = ex.Message
         Finally
