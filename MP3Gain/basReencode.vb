@@ -315,16 +315,14 @@ Public Module basReencode
     ''' 16 or 24 bits; 0 = lossy source, 16 bits). The progress goes to STDOUT ("out_time_us=").
     ''' </summary>
     Public Function ReencodeCommandLine(strFfmpeg As String, strSource As String, strTarget As String,
-                                        Optional strFilter As String = "", Optional intSourceBits As Integer = 0,
-                                        Optional blnVideoSource As Boolean = False) As String
+                                        Optional strFilter As String = "", Optional intSourceBits As Integer = 0) As String
         Dim fmt As OutputFormat = CurrentFormat()
         ' one thread per ffmpeg (decoder, filters, encoder): the program already runs one
         ' ffmpeg per file at the same time, so more threads in each one only compete for the cores
         Dim s As String = """" & strFfmpeg & """ -hide_banner -nostdin -y -threads 1 -i """ & strSource & """"
         s &= " -filter_threads 1 -threads 1"
         s &= " -map 0:a:0"
-        ' (from a video only the audio is taken: its video stream is not a cover picture)
-        If fmt.KeepCover AndAlso Not blnVideoSource Then
+        If fmt.KeepCover Then
             s &= " -map 0:v? -c:v copy"
             If ClampFormat(intReencodeFormat) <> FMT_MP3 Then s &= " -disposition:v attached_pic"
         Else

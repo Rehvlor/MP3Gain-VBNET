@@ -33,10 +33,17 @@ Public Class Mp3ListItem
     Public ListNumber As Integer
 
     ''' <summary>
-    ''' The file is a video (video extension, or a video track inside): it is only converted,
-    ''' its audio extracted to a new file; the video itself is never changed, renamed or removed.
+    ''' The file is a video (video extension, or a video track inside): by a conversion its audio
+    ''' is extracted to a new file, added to the list; the video itself is never changed, renamed or removed.
     ''' </summary>
     Public IsVideo As Boolean
+
+    ''' <summary>
+    ''' The file is the audio just extracted from a video by this conversion: it is converted
+    ''' where it is (even with a "New folder": it is already there), and deleted (not sent to
+    ''' the Recycle Bin) when the converted file gets another name.
+    ''' </summary>
+    Public ExtractedFromVideo As Boolean
 
     Public Sub New(text As String)
         MyBase.New(text)

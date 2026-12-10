@@ -98,6 +98,8 @@ Partial Public Class frmMain
 
     ''' <summary>Is the row part of a conversion ("work on selected files only")?</summary>
     Private Function IsInConvertJob(itmX As Mp3ListItem) As Boolean
+        ' a video is not converted itself: its audio was extracted to a file of the list before
+        If IsVideoRow(itmX) Then Return False
         Return (Not mnuSelectedFiles.Checked) OrElse itmX.Marked
     End Function
 
@@ -196,6 +198,11 @@ Partial Public Class frmMain
                 ShowBulkErrors()
                 Exit Sub
             End If
+            ' the audio of the videos is extracted and added to the list first; the conversion then takes it
+            If Not ExtractVideosBeforeConversion() Then
+                ShowBulkErrors()
+                Exit Sub
+            End If
             ConvertFiles(plan)
 
         Catch ex As Exception
@@ -251,8 +258,16 @@ Partial Public Class frmMain
             If plan.Mode = 1 OrElse plan.Mode = 2 Then intSteps += If(blnReencodeToFolder, 1, 2)
             If plan.Mode = 3 Then intSteps += 1
         End If
+        ' audio extracted from a video into the "New folder" is converted where it is, as a file
+        ' of the list: its analysis and gain are two steps, not the one of a copy in the folder
+        Dim intExtra As Integer = 0
+        If blnReencodeToFolder AndAlso Not plan.InEncoder AndAlso (plan.Mode = 1 OrElse plan.Mode = 2) Then
+            For Each itmX As Mp3ListItem In ListItems()
+                If itmX.ExtractedFromVideo AndAlso IsInConvertJob(itmX) Then intExtra += 1
+            Next
+        End If
         prgTot.Value = 0
-        prgTot.Maximum = Math.Max(1, intFiles * intSteps)
+        prgTot.Maximum = Math.Max(1, intFiles * intSteps + intExtra)
         UpdateCaptionPercentage("0")
 
         blnCurrentlyProcessing = True
@@ -274,6 +289,10 @@ Partial Public Class frmMain
             RunQueuedJobs()
         Finally
             blnRemoveAsDone = False
+            ' (an extracted file not converted - an error - stays in the list as an audio file like any other)
+            For Each itmX As Mp3ListItem In ListItems()
+                itmX.ExtractedFromVideo = False
+            Next
         End Try
 
         If intReencodeSkipped > 0 Then
@@ -312,7 +331,7 @@ Partial Public Class frmMain
             ' the format is read on a pool thread; the file is then converted or skipped
             QueueWithFormat(itmX,
                 Sub(fmt As AudioFormatInfo)
-                    If AlreadyInReencodeQuality(fmt) AndAlso Not IsVideoRow(itmX) Then
+                    If AlreadyInReencodeQuality(fmt) Then
                         SkipReencode(itmX)
                     Else
                         QueueJob(MakeReencodeJob(itmX, "", Nothing, 0, fmt))
@@ -372,20 +391,15 @@ Partial Public Class frmMain
     '''   same extension               : over the original (blnReplace True)
     '''   other extension (flac -> mp3)
     '''   or other name ("Clean up names"): next to the original, which is then recycled (blnReplace and blnRename True)
-    '''   a video                      : a new file next to it (or in the "New folder"); the video is kept (blnReplace False)
+    '''   audio extracted from a video : as a file next to its original, even with a "New folder"
+    '''                                  (it was extracted there)
     ''' </summary>
     Private Function ReencodeTarget(strSource As String, ByRef blnReplace As Boolean, ByRef blnRename As Boolean,
-                                    Optional blnVideo As Boolean = False) As String
+                                    Optional blnExtracted As Boolean = False) As String
         Dim strName As String = TargetBaseName(strSource) & CurrentFormat().Extension
         blnReplace = True
         blnRename = False
-        If blnVideo Then
-            blnReplace = False
-            Dim strDir As String = If(blnReencodeToFolder, Path.GetFullPath(strReencodeFolder), Path.GetDirectoryName(strSource))
-            ' (the free name is never the video itself: it exists)
-            Return UniqueReencodeTarget(Path.Combine(strDir, strName))
-        End If
-        If blnReencodeToFolder Then
+        If blnReencodeToFolder AndAlso Not blnExtracted Then
             Dim strCandidate As String = Path.Combine(Path.GetFullPath(strReencodeFolder), strName)
             If Not String.Equals(strCandidate, strSource, StringComparison.OrdinalIgnoreCase) Then
                 blnReplace = False
@@ -429,14 +443,16 @@ Partial Public Class frmMain
         Dim strSource As String = ReencodeSource(itmX)
         Dim strFinal As String = strSource
         Dim strName As String = TargetBaseName(strSource) & Path.GetExtension(strSource)
-        If Not blnReencodeToFolder Then
+        ' (audio extracted from a video is already where it goes, also with a "New folder")
+        Dim blnToFolder As Boolean = blnReencodeToFolder AndAlso Not itmX.ExtractedFromVideo
+        If Not blnToFolder Then
             Dim strWanted As String = Path.Combine(Path.GetDirectoryName(strSource), strName)
             If Not String.Equals(strWanted, strSource, StringComparison.OrdinalIgnoreCase) Then
                 RenameSkippedFile(itmX, strSource, UniqueReencodeTarget(strWanted))
                 Exit Sub
             End If
         End If
-        If blnReencodeToFolder Then
+        If blnToFolder Then
             Dim strCandidate As String = Path.Combine(Path.GetFullPath(strReencodeFolder), strName)
             If Not String.Equals(strCandidate, strSource, StringComparison.OrdinalIgnoreCase) Then
                 strFinal = UniqueReencodeTarget(strCandidate)
@@ -520,10 +536,9 @@ Partial Public Class frmMain
 
         ' ---- source, final file and temporary file
         Dim strSource As String = ReencodeSource(itmX)
-        Dim blnVideo As Boolean = IsVideoRow(itmX)
         Dim blnReplace As Boolean
         Dim blnRename As Boolean
-        Dim strFinal As String = ReencodeTarget(strSource, blnReplace, blnRename, blnVideo)
+        Dim strFinal As String = ReencodeTarget(strSource, blnReplace, blnRename, itmX.ExtractedFromVideo)
 
         Dim strTemp As String = Path.Combine(Path.GetDirectoryName(strFinal),
             Path.GetFileNameWithoutExtension(strFinal) & "." & Guid.NewGuid().ToString("N").Substring(0, 8) & ".mp3gain-tmp")
@@ -533,7 +548,7 @@ Partial Public Class frmMain
         Dim job As New BackEndJob()
         job.Item = itmX
         job.CommandLine = ReencodeCommandLine(FfmpegExe(), strSource, strTemp, strFilter,
-                                              If(srcFmt Is Nothing, 0, srcFmt.BitsPerSample), blnVideo)
+                                              If(srcFmt Is Nothing, 0, srcFmt.BitsPerSample))
         job.StatusText = Replace(GetLocalString("frmMain.LCL_CONVERTING", "Converting %%filename%%"), "%%filename%%", itmX.Text)
         job.Cancelable = True
         job.StdErrToOutput = True
@@ -641,23 +656,29 @@ Partial Public Class frmMain
         Dim cf As ConvertedFile = Nothing
         If blnOk Then
             ' other format next to the original: the original goes to the Recycle Bin, the row shows the new file
-            ' (the shell's Recycle Bin needs the GUI thread)
+            ' (the shell's Recycle Bin needs the GUI thread). Audio extracted from a video by this run
+            ' was never the user's file: it is just deleted.
             If blnRename Then
-                Try
-                    FileIO.FileSystem.DeleteFile(strSource, FileIO.UIOption.OnlyErrorDialogs, FileIO.RecycleOption.SendToRecycleBin)
-                Catch ex As Exception
-                    LogErr(Replace(GetLocalString("frmMain.LCL_RECYCLE_ERROR", "Converted, but the original %%filename%% could not be moved to the Recycle Bin"),
-                                   "%%filename%%", strSource) & ":" & vbCrLf & ex.Message)
-                End Try
+                If itmX.ExtractedFromVideo Then
+                    Try
+                        File.Delete(strSource)
+                    Catch ex As Exception
+                        LogErr(Replace(GetLocalString("frmMain.LCL_EXTRACTED_DELETE_ERROR", "Converted, but the extracted audio %%filename%% could not be deleted"),
+                                       "%%filename%%", strSource) & ":" & vbCrLf & ex.Message)
+                    End Try
+                Else
+                    Try
+                        FileIO.FileSystem.DeleteFile(strSource, FileIO.UIOption.OnlyErrorDialogs, FileIO.RecycleOption.SendToRecycleBin)
+                    Catch ex As Exception
+                        LogErr(Replace(GetLocalString("frmMain.LCL_RECYCLE_ERROR", "Converted, but the original %%filename%% could not be moved to the Recycle Bin"),
+                                       "%%filename%%", strSource) & ":" & vbCrLf & ex.Message)
+                    End Try
+                End If
                 MoveRowToFile(itmX, strFinal)
             End If
 
             LogReencode(strSource, If(blnReplace AndAlso Not blnRename, "", strFinal))
             If Math.Abs(dblApplied) >= 0.005 Then LogReencodeGain(strFinal, True)
-            ' a video converted next to itself: its audio gets the gain in one step (as in the
-            ' "New folder"), not the two counted for a file of the list
-            If Not blnReplace AndAlso Not blnReencodeToFolder AndAlso Not currentPlan.InEncoder AndAlso
-               (currentPlan.Mode = 1 OrElse currentPlan.Mode = 2) Then IncTot(1)
             cf = New ConvertedFile()
             cf.Item = itmX
             cf.FilePath = strFinal
@@ -877,7 +898,7 @@ Partial Public Class frmMain
         dblDb = Math.Round(dblDb, 2)
         QueueWithFormat(itmX,
             Sub(fmt As AudioFormatInfo)
-                If Math.Abs(dblDb) < 0.05 AndAlso AlreadyInReencodeQuality(fmt) AndAlso Not IsVideoRow(itmX) Then
+                If Math.Abs(dblDb) < 0.05 AndAlso AlreadyInReencodeQuality(fmt) Then
                     SkipReencode(itmX)
                 Else
                     QueueJob(MakeReencodeJob(itmX, VolumeFilter(dblDb), m, If(VolumeFilter(dblDb) = "", 0, dblDb), fmt))
